@@ -159,6 +159,53 @@
       notify: Reload apache
       tags: acme
 
+    # geerlingguy.certbot only creates certificates that are *missing*; it never adds
+    # names to one that already exists. So adding an alias to a site would leave the
+    # alias without a valid certificate. These tasks compare the names on each existing
+    # certificate with the names we want, and expand it if any are missing. Expansion
+    # uses the same webroot challenge as the role, so it needs the http vhosts (with the
+    # new alias) to be live already, which they are by this point.
+    - name: Expand certificates when sites gain new names
+      when: use_letsencrypt
+      tags: acme
+      block:
+        - name: Read the names on each existing certificate
+          ansible.builtin.command:
+            cmd: >-
+              openssl x509 -noout -ext subjectAltName
+              -in /etc/letsencrypt/live/{{ cert_item.domains | first }}/cert.pem
+          loop: "{{ certs }}"
+          loop_control:
+            loop_var: cert_item
+            label: "{{ cert_item.domains | first }}"
+          register: cert_names
+          changed_when: false
+          failed_when: false
+          check_mode: false
+
+        - name: Add any missing names to the certificates
+          ansible.builtin.command:
+            cmd: >-
+              /usr/bin/certbot certonly --webroot
+              --webroot-path {{ name_check.cert_item.webroot }}
+              --cert-name {{ name_check.cert_item.domains | first }}
+              --expand --noninteractive --agree-tos
+              --email {{ acme_email }}
+              {{ '--test-cert' if acme_use_staging_server | bool else '' }}
+              -d {{ name_check.cert_item.domains | join(',') }}
+          loop: "{{ cert_names.results }}"
+          loop_control:
+            loop_var: name_check
+            label: "{{ name_check.cert_item.domains | first }}"
+          when:
+            - name_check.rc == 0
+            - >-
+              name_check.cert_item.domains
+              | difference(name_check.stdout | regex_findall('DNS:([^,\s]+)'))
+              | length > 0
+          changed_when: true
+          notify: Reload apache
+
   handlers:
     - name: Reload apache
       ansible.builtin.service:
