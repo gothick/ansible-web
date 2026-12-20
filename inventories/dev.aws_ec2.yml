@@ -18,14 +18,16 @@ filters:
   # All instances with their state as `running`
   instance-state-name: running
 
-# Create a dynamic group for each of our environments
+# Create a dynamic group for each of our environments.
+# ec2_tags needs amazon.aws >= 11.2.0; older versions only have the (now deprecated)
+# tags variable, so fall back to that. Drop the fallback once every control node is upgraded.
 keyed_groups:
-  - key: tags.env
+  - key: (ec2_tags | default(tags)).env
     separator: ''
 
 # groups:
-#   dev: "'dev' in tags.env"
-#   live: "'prod' in tags.env"
+#   dev: "'dev' in ec2_tags.env"
+#   live: "'prod' in ec2_tags.env"
 
 # We use the public ipv4 IP address to connect via ssh; this is the
 # Elastic IP if the host has one.
