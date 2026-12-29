@@ -126,3 +126,21 @@ OpenVPN, iptables, cron and systemd services all need a real init.
 - Re-check MySQL version and root auth (see above).
 - Re-check PHP version and FPM pool sizing (`pm.max_children` for the WordPress pool).
 - Run the full playbook against a fresh VM, then a fresh EC2 instance.
+
+## Jetpack on test copies of the site
+
+If you copy the live database to a test server or VM, **deactivate Jetpack on the
+copy before it goes online**. Otherwise the copy shares the live site's Jetpack
+connection and can register its own address with WordPress.com. Setting
+`WP_ENVIRONMENT_TYPE` to `staging` in the copy's `wp-config.php` should also help
+(check Jetpack's current docs before relying on it).
+
+This happened by December 2026: WordPress.com was calling `xmlrpc.php` on
+`gothick.org.uk.staging.gothick.org.uk` (a dev hostname, see
+`inventories/group_vars/dev/hostname_suffix.yml`). Wildcard DNS sent that to the
+live server's default site, whose certificate didn't match, and Jetpack reported
+that the SSL certificate could not be verified. The copy-of-the-database cause is
+an inference; the fix that worked was deactivating and reactivating Jetpack.
+
+To diagnose, look for Jetpack requests landing on the wrong vhost:
+`sudo grep -H 'xmlrpc.php?for=jetpack' /var/log/apache2/*access.log`
