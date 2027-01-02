@@ -92,6 +92,10 @@
 			</IfModule>
 			{% endif %}
 
+			{% if site.error_document is defined %}
+			ErrorDocument 404 {{ site.error_document }}
+			{% endif %}
+
 		</Directory>
 
 		<Directory "/">
